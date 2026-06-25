@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VOID•NET | SAMP ASSAULT v5.1</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=VT323&display=swap');
+        
+        body {
+            margin: 0;
+            background: #0a0a0f;
+            color: #00ff9d;
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .scanline { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(transparent, rgba(0,255,150,0.07), transparent); background-size: 100% 300%; animation: scan 8s linear infinite; z-index: 9999; pointer-events: none; }
+        @keyframes scan { 0% {background-position:0 0;} 100% {background-position:0 -300%;} }
+
+        header {
+            background: rgba(10,10,20,0.95);
+            border-bottom: 2px solid #00ff9d;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            box-shadow: 0 0 30px #00ff9d;
+        }
+        .logo { font-family: 'Orbitron', sans-serif; font-size: 32px; font-weight: 700; text-shadow: 0 0 20px #00ff9d; }
+
+        .container { display: flex; height: calc(100vh - 75px); }
+        .sidebar { width: 340px; background: rgba(15,15,30,0.95); padding: 20px; border-right: 2px solid #00ff9d; overflow-y: auto; }
+        .main { flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 18px; }
+
+        .panel {
+            background: rgba(20,20,40,0.85);
+            border: 1px solid #00ff9d;
+            border-radius: 8px;
+            padding: 18px;
+            box-shadow: 0 0 25px rgba(0,255,157,0.2);
+        }
+
+        input, select { width: 100%; padding: 14px; background: #0a0a0f; border: 1px solid #00ff9d; color: #00ff9d; margin: 8px 0; border-radius: 4px; font-size: 18px; }
+
+        button {
+            width: 100%;
+            padding: 16px;
+            margin: 8px 0;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            border-radius: 4px;
+        }
+        .attack-btn { background: #ff0044; color: white; font-size: 26px; }
+        .attack-btn:hover { background: #ff3366; }
+
+        .terminal { background: #000; height: 240px; padding: 15px; overflow-y: auto; border: 1px solid #00ff9d; font-size: 15.5px; }
+        .log { margin: 3px 0; }
+        .success { color: #00ff9d; }
+        .error { color: #ff3366; }
+        .warning { color: #ffdd00; }
+
+        .players { max-height: 220px; overflow-y: auto; }
+        .player { padding: 6px 10px; background: rgba(0,0,0,0.4); margin: 4px 0; border-left: 3px solid #00ff9d; }
+
+        canvas { border-radius: 8px; background: #000; }
+    </style>
+</head>
+<body>
+    <div class="scanline"></div>
+
+    <header>
+        <div class="logo">VOID<span style="color:#ff3366;">NET</span></div>
+        <div>BOTS: <span id="botcount">1842</span> | STATUS: <span id="status" style="color:#00ff9d;">READY</span></div>
+    </header>
+
+    <div class="container">
+        <div class="sidebar">
+            <div class="panel">
+                <h2>TARGET SERVER</h2>
+                <label>Server IP</label>
+                <input type="text" id="ip" value="45.79.XXX.XXX">
+                
+                <label>Port</label>
+                <input type="text" id="port" value="7777">
+
+                <label>Attack Type</label>
+                <select id="type">
+                    <option value="samp">SAMP UDP Flood</option>
+                    <option value="syn">SYN Flood</option>
+                    <option value="amp">Amplification</option>
+                </select>
+
+                <button onclick="launchAttack()" class="attack-btn">🚀 LAUNCH DDOS ATTACK</button>
+                <button onclick="stopAttack()" style="background:#440000; color:white;">⛔ STOP ATTACK</button>
+            </div>
+
+            <div class="panel">
+                <h3>CONNECTED PLAYERS <span id="player-count">(250)</span></h3>
+                <div class="players" id="player-list"></div>
+            </div>
+        </div>
+
+        <div class="main">
+            <div class="panel">
+                <div style="display:flex; justify-content:space-between;">
+                    <span>Packets Sent</span>
+                    <span id="packets" style="font-size:28px; color:#ffdd00;">0</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:15px;">
+                    <span>Server Load</span>
+                    <span id="load">0%</span>
+                </div>
+                <div style="height:12px; background:#111; margin-top:8px; border:1px solid #00ff9d;">
+                    <div id="load-bar" style="height:100%; width:0%; background:#ff3366; transition:0.3s;"></div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h3>SERVER LOAD GRAPH</h3>
+                <canvas id="graph" width="700" height="160"></canvas>
+            </div>
+
+            <div class="panel">
+                <h3>LIVE TERMINAL</h3>
+                <div class="terminal" id="terminal"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let isAttacking = false;
+        let packets = 0;
+        let interval, graphInterval;
+        let players = 250;
+        let loadData = [];
+
+        const terminal = document.getElementById('terminal');
+
+        function addLog(text, type = '') {
+            const div = document.createElement('div');
+            div.className = `log ${type}`;
+            div.textContent = `> ${text}`;
+            terminal.appendChild(div);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        function updatePlayerList() {
+            const list = document.getElementById('player-list');
+            list.innerHTML = '';
+            for (let i = 0; i < 12; i++) {
+                const p = document.createElement('div');
+                p.className = 'player';
+                p.textContent = `Player${Math.floor(Math.random()*9000)} [ID: ${Math.floor(Math.random()*300)}]`;
+                list.appendChild(p);
+            }
+        }
+
+        function launchAttack() {
+            if (isAttacking) return;
+            isAttacking = true;
+
+            const ip = document.getElementById('ip').value;
+            const port = document.getElementById('port').value;
+
+            addLog(`TARGET LOCKED: ${ip}:${port}`, 'success');
+            addLog('SPOOFING IP & LAUNCHING 1842 BOTS...', 'warning');
+            addLog('SAMP UDP FLOOD STARTED', 'error');
+
+            document.getElementById('status').textContent = 'ATTACKING';
+            document.getElementById('status').style.color = '#ff3366';
+
+            packets = 0;
+            players = 250;
+
+            interval = setInterval(() => {
+                packets += Math.floor(Math.random() * 85000) + 45000;
+                document.getElementById('packets').textContent = packets.toLocaleString();
+
+                // Kurangi player
+                if (Math.random() > 0.6 && players > 30) {
+                    players -= Math.floor(Math.random() * 8) + 3;
+                    document.getElementById('player-count').textContent = `(${players})`;
+                    updatePlayerList();
+                }
+
+                // Load bar
+                const load = Math.min(99, Math.floor(Math.random() * 45) + 55);
+                document.getElementById('load').textContent = load + '%';
+                document.getElementById('load-bar').style.width = load + '%';
+
+                if (Math.random() > 0.7) {
+                    const msgs = [
+                        "Server CPU 97% - Memory 94%",
+                        "Massive packet loss detected",
+                        "124 players disconnected",
+                        "Tick rate dropped to 9Hz",
+                        "Firewall successfully bypassed"
+                    ];
+                    addLog(msgs[Math.floor(Math.random()*msgs.length)], 'error');
+                }
+            }, 280);
+
+            startGraph();
+            updatePlayerList();
+        }
+
+        function stopAttack() {
+            if (!isAttacking) return;
+            clearInterval(interval);
+            clearInterval(graphInterval);
+            isAttacking = false;
+            addLog("ATTACK STOPPED. CLEANING ALL TRACES...", 'success');
+            document.getElementById('status').textContent = 'READY';
+            document.getElementById('status').style.color = '#00ff9d';
+        }
+
+        // Graph
+        function startGraph() {
+            const canvas = document.getElementById('graph');
+            const ctx = canvas.getContext('2d');
+            loadData = [];
+
+            function draw() {
+                ctx.fillStyle = 'rgba(10,10,20,0.9)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const load = Math.min(99, Math.floor(Math.random() * 50) + 50);
+                loadData.push(load);
+                if (loadData.length > 70) loadData.shift();
+
+                ctx.strokeStyle = '#ff3366';
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ff3366';
+                ctx.beginPath();
+
+                for (let i = 0; i < loadData.length; i++) {
+                    const x = (i / loadData.length) * canvas.width;
+                    const y = canvas.height - (loadData[i] / 100 * canvas.height);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            graphInterval = setInterval(draw, 180);
+        }
+
+        window.onload = () => {
+            addLog("VOID•NET v5.1 CONNECTED", 'success');
+            addLog("1842 BOTS ONLINE • READY FOR DEPLOYMENT", 'success');
+            updatePlayerList();
+        };
+    </script>
+</body>
+</html>
